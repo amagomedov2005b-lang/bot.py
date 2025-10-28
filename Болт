@@ -1,0 +1,87 @@
+from telegram import (
+    InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Update
+)
+from telegram.ext import (
+    ApplicationBuilder, CommandHandler, CallbackQueryHandler,
+    PreCheckoutQueryHandler, MessageHandler, filters, ContextTypes
+)
+
+# === НАСТРОЙКИ ===
+TOKEN = "ВАШ_BOT_TOKEN"      # ← вставь сюда токен от @BotFather
+PRICE = 170                   # цена в звёздах
+PACK_FILE = "pack.zip"        # твой файл сэмплов
+VIDEO_FILE = "preview.mp4"    # видео-превью пака
+
+# === КНОПКИ ===
+main_menu = InlineKeyboardMarkup([
+    [InlineKeyboardButton("🎧 Смотреть пак", callback_data="show_pack")]
+])
+
+buy_keyboard = InlineKeyboardMarkup([
+    [InlineKeyboardButton("💫 Купить за 170⭐", callback_data="buy_pack")]
+])
+
+# === /start ===
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🔥 Добро пожаловать в Sample Pack Bot!\n\n"
+        "Нажми кнопку ниже, чтобы посмотреть, что внутри пака 👇",
+        reply_markup=main_menu
+    )
+
+# === Обработка кнопок ===
+async def handle_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "show_pack":
+        # Описание пака
+        await query.message.reply_text(
+            "📦 В паке:\n"
+            "• 200+ уникальных сэмплов\n"
+            "• 808, hats, snares, FX, MIDI\n"
+            "• Подходит для trap / drill / phonk\n\n"
+            "🎥 Вот пример ↓"
+        )
+        # Видео
+        with open(VIDEO_FILE, "rb") as vid:
+            await query.message.reply_video(video=vid)
+        # Кнопка покупки
+        await query.message.reply_text(
+            "Хочешь забрать пак? 🔥",
+            reply_markup=buy_keyboard
+        )
+
+    elif query.data == "buy_pack":
+        prices = [LabeledPrice("Sample Pack", PRICE)]
+        await query.message.reply_invoice(
+            title="Sample Pack",
+            description="200+ уникальных сэмплов (цифровой товар)",
+            payload="sample_pack_payment",
+            provider_token="",  # оставь пустым для Stars
+            currency="XTR",
+            prices=prices,
+        )
+
+# === PreCheckout ===
+async def precheckout(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.pre_checkout_query
+    await query.answer(ok=True)
+
+# === После оплаты ===
+async def successful_payment(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.message.from_user
+    await update.message.reply_text(
+        f"✅ Спасибо, {user.first_name}! Вот твой пак 👇"
+    )
+    with open(PACK_FILE, "rb") as f:
+        await update.message.reply_document(document=f, filename="SamplePack.zip")
+
+# === Запуск ===
+app = ApplicationBuilder().token(TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(CallbackQueryHandler(handle_buttons))
+app.add_handler(PreCheckoutQueryHandler(precheckout))
+app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
+
+app.run_polling()
